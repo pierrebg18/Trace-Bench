@@ -127,6 +127,13 @@ def build_workshop_tabs(gr: Any, lab: StudentLab, app: Any) -> None:
         """Gradio File expects a string path even when the Python API returns Path."""
         return str(lab.export())
 
+    def default_objective(task: str, parent: int | None = None) -> str:
+        """Return the parent's objective if available, otherwise the task default."""
+        prior = next((r for r in completed(task) if r["id"] == parent), None)
+        if prior and prior.get("objective"):
+            return prior["objective"]
+        return lab.bundle(task)["optimizer_kwargs"]["objective"]
+
     def saved_state(task: str, parent: int | None) -> tuple[dict, str]:
         """Show the actual saved state used by final submission and its reserved cost."""
         prior = next((r for r in completed(task) if r["id"] == parent), None)
@@ -265,6 +272,14 @@ def build_workshop_tabs(gr: Any, lab: StudentLab, app: Any) -> None:
                 ["system_prompt", "memory"], value=["system_prompt"], label="Trainable state", interactive=False
             )
             hypothesis = gr.Textbox(label="Hypothesis")
+            with gr.Row(visible=lab.j7):
+                objective = gr.Textbox(
+                    value=default_objective(lab.tasks[0]) if lab.j7 else "",
+                    label="Optimizer objective",
+                    lines=2,
+                    scale=5,
+                )
+                reset_objective = gr.Button("Reset objective", scale=1)
             with gr.Row():
                 trace = gr.Dropdown(TRACES, value="off", label="Graph sent to optimizer")
                 sampling = gr.Dropdown(BATCHES, value="sequential", label="Batch sampling")
@@ -315,6 +330,7 @@ def build_workshop_tabs(gr: Any, lab: StudentLab, app: Any) -> None:
                 p: int | None,
                 m: str,
                 h: str,
+                obj: str,
                 tg: list[str],
                 tr: str,
                 b: int,
@@ -336,6 +352,7 @@ def build_workshop_tabs(gr: Any, lab: StudentLab, app: Any) -> None:
                     parent=p,
                     method=m,
                     hypothesis=h,
+                    objective=obj if lab.j7 else None,
                     targets=tg,
                     trace=tr,
                     batch=b,
@@ -380,6 +397,8 @@ def build_workshop_tabs(gr: Any, lab: StudentLab, app: Any) -> None:
                 return [gr.update(interactive=current != "evaluate") for _ in optimization]
 
             optimization = [
+                objective,
+                reset_objective,
                 target,
                 trace,
                 sampling,
@@ -417,6 +436,10 @@ def build_workshop_tabs(gr: Any, lab: StudentLab, app: Any) -> None:
             parent.input(arches, [task, parent], arch).then(targets, [task, arch, parent], target)
             arch.input(targets, [task, arch, parent], target)
             parent.change(saved_state, [task, parent], [saved, summary])
+            if lab.j7:
+                parent.change(default_objective, [task, parent], objective)
+                task.change(lambda t: default_objective(t, None), task, objective)
+                reset_objective.click(lambda t: default_objective(t, None), task, objective)
             confirm.input(confirm_parent, [task, parent, confirm], confirmed_plan)
             for comp in (task, parent, arch, status):
                 comp.change(lambda: (False, None), outputs=[confirm, confirmed_plan], queue=False)
@@ -436,6 +459,7 @@ def build_workshop_tabs(gr: Any, lab: StudentLab, app: Any) -> None:
                     parent,
                     method,
                     hypothesis,
+                    objective,
                     target,
                     trace,
                     batch,
