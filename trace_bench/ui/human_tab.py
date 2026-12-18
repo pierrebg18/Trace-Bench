@@ -88,14 +88,16 @@ def gate_tab_builder(gate: Optional[HumanGate], poll_seconds: float = 2.0, *,
                     gr.Dropdown(choices=ids, value=keep), active.log.summary(), *evidence)
 
         req.change(lambda s, rid: (request_detail(current_gate(s), rid), ""), inputs=[state, req],
-                   outputs=[detail, text])
+                   outputs=[detail, text], queue=False)
         send.click(lambda s, rid, t: answer_request(current_gate(s), rid, t),
-                   inputs=[state, req, text], outputs=[status])
+                   inputs=[state, req, text], outputs=[status], queue=False)
         accept.click(lambda s, rid: answer_request(current_gate(s), rid, None, use_draft=True),
-                     inputs=[state, req], outputs=[status])
+                     inputs=[state, req], outputs=[status], queue=False)
         timer_cls = getattr(gr, "Timer", None)
         if timer_cls is not None:
-            timer_cls(poll_seconds).tick(_poll, inputs=[state, req], outputs=[table, req, summary, *extra])
+            timer_cls(poll_seconds).tick(
+                _poll, inputs=[state, req], outputs=[table, req, summary, *extra], queue=False
+            )
         else:  # older Gradio: manual refresh
             gr.Button("Refresh").click(_poll, inputs=[state, req], outputs=[table, req, summary, *extra])
 
